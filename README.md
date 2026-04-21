@@ -64,14 +64,3 @@ python dashboard/app.py
 - **q** — Quit
 - **c** — Start calibration
 
-## Object Detection (Optional)
-
-Download MobileNet SSD files into `models/`:
-- [deploy.prototxt](https://raw.githubusercontent.com/chuanqi305/MobileNet-SSD/master/deploy.prototxt)
-- [MobileNetSSD_deploy.caffemodel](https://drive.google.com/file/d/0B3gersZ2cHIxVFI1RE9ZQ2hrSTQ/view)
-
-## Deployment Suggestions
-
-- **Edge device**: Raspberry Pi 4 + USB camera with model quantization
-- **Cloud**: Docker container with RTSP stream input
-- **Fleet management**: Add MQTT/WebSocket for real-time telemetry
