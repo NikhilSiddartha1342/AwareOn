@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Driver Fatigue Analytics Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; padding: 20px; }
+        h1 { text-align: center; margin-bottom: 20px; color: #38bdf8; }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 30px; }
+        .stat-card { background: #1e293b; border-radius: 12px; padding: 20px; text-align: center; }
+        .stat-card .value { font-size: 2em; font-weight: bold; color: #38bdf8; }
+        .stat-card .label { font-size: 0.85em; color: #94a3b8; margin-top: 5px; }
+        .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .chart-container { background: #1e293b; border-radius: 12px; padding: 20px; }
+        .chart-container h3 { margin-bottom: 15px; color: #94a3b8; }
+        .alerts-table { width: 100%; margin-top: 30px; border-collapse: collapse; }
+        .alerts-table th, .alerts-table td { padding: 10px; text-align: left; border-bottom: 1px solid #334155; }
+        .alerts-table th { color: #94a3b8; }
+        .badge { padding: 3px 10px; border-radius: 20px; font-size: 0.8em; }
+        .badge.critical { background: #ef4444; }
+        .badge.warning { background: #f59e0b; color: #000; }
+        @media (max-width: 768px) { .charts { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <h1>🚗 Driver Fatigue Analytics Dashboard</h1>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="charts">
+        <div class="chart-container">
+            <h3>Fatigue Score Over Time</h3>
+            <canvas id="fatigueChart"></canvas>
+        </div>
+        <div class="chart-container">
+            <h3>PERCLOS & EAR Trends</h3>
+            <canvas id="metricsChart"></canvas>
+        </div>
+        <div class="chart-container">
+            <h3>Daily Fatigue Trends</h3>
+            <canvas id="dailyChart"></canvas>
+        </div>
+        <div class="chart-container">
+            <h3>Recent Alerts</h3>
+            <table class="alerts-table" id="alertsTable">
+                <thead><tr><th>Time</th><th>Level</th><th>Fatigue</th><th>Risk</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        async function loadStats() {
+            const res = await fetch('/api/session-stats');
+            const data = await res.json();
+            const el = document.getElementById('stats');
+            el.innerHTML = `
+                <div class="stat-card"><div class="value">${(data.avg_fatigue * 100 || 0).toFixed(1)}%</div><div class="label">Avg Fatigue</div></div>
+                <div class="stat-card"><div class="value">${(data.max_fatigue * 100 || 0).toFixed(1)}%</div><div class="label">Peak Fatigue</div></div>
+                <div class="stat-card"><div class="value">${data.total_alerts || 0}</div><div class="label">Total Alerts</div></div>
+                <div class="stat-card"><div class="value">${data.total_yawns || 0}</div><div class="label">Yawns</div></div>
+                <div class="stat-card"><div class="value">${data.distraction_events || 0}</div><div class="label">Distractions</div></div>
+            `;
+        }
+
+        async function loadFatigueChart() {
+            const res = await fetch('/api/fatigue-timeline');
+            const data = await res.json();
+            new Chart(document.getElementById('fatigueChart'), {
+                type: 'line',
+                data: {
+                    labels: data.map(d => d.timestamp.split('T')[1]?.substring(0,8) || ''),
+                    datasets: [{ label: 'Fatigue Score', data: data.map(d => d.fatigue_score), borderColor: '#ef4444', tension: 0.3, fill: true, backgroundColor: 'rgba(239,68,68,0.1)' }]
+                },
+                options: { responsive: true, scales: { y: { min: 0, max: 1 } }, plugins: { legend: { labels: { color: '#94a3b8' } } } }
+            });
+        }
+
+        async function loadMetricsChart() {
+            const res = await fetch('/api/fatigue-timeline');
+            const data = await res.json();
+            new Chart(document.getElementById('metricsChart'), {
+                type: 'line',
+                data: {
+                    labels: data.map(d => d.timestamp.split('T')[1]?.substring(0,8) || ''),
+                    datasets: [
+                        { label: 'PERCLOS', data: data.map(d => d.perclos), borderColor: '#f59e0b', tension: 0.3 },
+                        { label: 'EAR', data: data.map(d => d.ear), borderColor: '#38bdf8', tension: 0.3 }
+                    ]
+                },
+                options: { responsive: true, plugins: { legend: { labels: { color: '#94a3b8' } } } }
+            });
+        }
+
+        async function loadDailyChart() {
+            const res = await fetch('/api/daily-trends');
+            const data = await res.json();
+            new Chart(document.getElementById('dailyChart'), {
+                type: 'bar',
+                data: {
+                    labels: data.map(d => d.date),
+                    datasets: [
+                        { label: 'Avg Fatigue', data: data.map(d => d.avg_fatigue), backgroundColor: '#ef4444' },
+                        { label: 'Alerts', data: data.map(d => d.alerts), backgroundColor: '#f59e0b' }
+                    ]
+                },
+                options: { responsive: true, plugins: { legend: { labels: { color: '#94a3b8' } } } }
+            });
+        }
+
+        async function loadAlerts() {
+            const res = await fetch('/api/alerts');
+            const data = await res.json();
+            const tbody = document.querySelector('#alertsTable tbody');
+            tbody.innerHTML = data.slice(0, 20).map(a => `
+                <tr>
+                    <td>${a.timestamp.split('T')[1]?.substring(0,8) || a.timestamp}</td>
+                    <td><span class="badge ${a.level.toLowerCase()}">${a.level}</span></td>
+                    <td>${(a.fatigue_score * 100).toFixed(1)}%</td>
+                    <td>${a.risk_level}</td>
+                </tr>
+            `).join('');
+        }
+
+        loadStats(); loadFatigueChart(); loadMetricsChart(); loadDailyChart(); loadAlerts();
+        setInterval(() => { loadStats(); loadAlerts(); }, 10000);
+    </script>
+</body>
+</html>
